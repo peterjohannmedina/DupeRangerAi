@@ -242,6 +242,10 @@ class FileScanner(threading.Thread):
         by_category: dict[str, dict[str, float]] = defaultdict(lambda: {"count": 0, "size": 0})
 
         try:
+            # A zero-byte read would give every candidate the empty-file digest.
+            if self.compute_hashes and self.sha_chunk <= 0:
+                raise ValueError("SHA-256 chunk size must be at least one byte.")
+
             # Phase 1: fast fingerprint (xxhash) + classification (optional)
             with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
                 futures = set()
