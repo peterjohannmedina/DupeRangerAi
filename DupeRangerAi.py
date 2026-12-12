@@ -297,9 +297,16 @@ class FileScanner(threading.Thread):
                             rec.hash_value = h
                             # update duplicates map
                             duplicates[h].append(rec)
-                            # send updated record to UI for incremental update
+                            # File totals already include this record from phase 1.
+                            if len(duplicates[h]) < 2:
+                                continue
                             try:
-                                self.queue.put({"type": "record", "record": rec})
+                                self.queue.put({
+                                    "type": "duplicate",
+                                    "hash": h,
+                                    "count": len(duplicates[h]),
+                                    "sample": str(duplicates[h][0].path),
+                                })
                             except Exception:
                                 pass
 
@@ -709,6 +716,15 @@ class FileOrganizerApp:
                         self._handle_record(record)
                         # update progress with the path as well
                         self.progress_var.set(f"Scanning: {getattr(record, 'path', '')}")
+                elif message_type == "duplicate":
+                    digest = message["hash"]
+                    values = (message["count"], message["sample"])
+                    if digest in self._dup_items:
+                        self.duplicates_tree.item(self._dup_items[digest], values=values)
+                    else:
+                        self._dup_items[digest] = self.duplicates_tree.insert(
+                            "", tk.END, text=digest, values=values
+                        )
                 elif message_type == "done":
                     self._handle_results(message["results"])
                     self._set_ui_state(scanning=False)
@@ -769,23 +785,6 @@ class FileOrganizerApp:
             size_mb = record.size / (1024 * 1024)
             item_id = self.extensions_tree.insert("", tk.END, text=ext, values=(1, f"{size_mb:.2f}", record.mime or "Unknown"))
             self._ext_items[ext] = item_id
-
-        # Update duplicates (by hash)
-        if record.hash_value:
-            h = record.hash_value
-            if h in self._dup_items:
-                item_id = self._dup_items[h]
-                cur_values = self.duplicates_tree.item(item_id, "values")
-                try:
-                    cur_count = int(cur_values[0])
-                except Exception:
-                    cur_count = 0
-                new_count = cur_count + 1
-                sample = cur_values[1] if len(cur_values) > 1 else str(record.path)
-                self.duplicates_tree.item(item_id, values=(new_count, sample))
-            else:
-                item_id = self.duplicates_tree.insert("", tk.END, text=record.hash_value, values=(1, str(record.path)))
-                self._dup_items[h] = item_id
 
         # Update categories
         if record.category:
