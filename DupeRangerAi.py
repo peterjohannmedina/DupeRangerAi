@@ -268,10 +268,12 @@ class FileScanner(threading.Thread):
 
             # Phase 2: when requested, verify candidate duplicate groups using SHA-256
             if self.compute_hashes:
-                # group by (size, fast_hash)
-                groups: dict[tuple[int, int], list[FileRecord]] = {}
+                # A missing fingerprint could match any file of that size.
+                # Let SHA-256 distinguish those files without splitting a pair.
+                missing_sizes = {rec.size for rec in results.files if rec.fast_hash is None}
+                groups: dict[tuple[int, int | None], list[FileRecord]] = {}
                 for rec in results.files:
-                    key = (rec.size, rec.fast_hash)
+                    key = (rec.size, None if rec.size in missing_sizes else rec.fast_hash)
                     groups.setdefault(key, []).append(rec)
 
                 # candidate groups with more than one member
