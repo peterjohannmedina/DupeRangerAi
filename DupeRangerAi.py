@@ -303,16 +303,18 @@ class FileScanner(threading.Thread):
                             except Exception:
                                 pass
 
+            # Keep reports independent of worker completion order. Path order
+            # also breaks ties in the stable oldest/newest sorts.
             results.by_extension = {
                 ext: {
                     "count": stats["count"],
                     "size": stats["size"],
                 }
-                for ext, stats in by_extension.items()
+                for ext, stats in sorted(by_extension.items())
             }
             results.duplicates = {
-                hash_value: records
-                for hash_value, records in duplicates.items()
+                hash_value: sorted(records, key=lambda record: str(record.path))
+                for hash_value, records in sorted(duplicates.items())
                 if len(records) > 1
             }
             results.by_category = {
@@ -320,7 +322,7 @@ class FileScanner(threading.Thread):
                     "count": stats["count"],
                     "size": stats["size"],
                 }
-                for category, stats in by_category.items()
+                for category, stats in sorted(by_category.items())
             }
             self.queue.put({"type": "done", "results": results})
         except Exception as exc:  # pylint: disable=broad-except
